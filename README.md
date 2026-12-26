@@ -13,6 +13,21 @@ git clone https://github.com/SuperInstance/crystal-lattice
 cd crystal-lattice
 ```
 
+## What it does
+
+Unit cells (any triclinic cell), the 14 Bravais types, Miller planes, defect
+records and point symmetry operations about the z axis. Angles are in radians.
+Impossible cells give `None`.
+
+```rust
+use crystal_lattice::{Miller, UnitCell};
+
+let cell = UnitCell::hexagonal(2.95, 4.68);
+let d = Miller::new(1, 0, 0).spacing(&cell).unwrap();
+assert!((d - 2.95 * 3f64.sqrt() / 2.0).abs() < 1e-9);
+assert!(cell.volume().is_some());
+```
+
 ## About
 
 Part of the [SuperInstance](https://github.com/SuperInstance) fleet ecosystem — a distributed cognitive agent orchestration platform built across ARM64 and x86_64 clusters.

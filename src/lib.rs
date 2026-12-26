@@ -2,9 +2,9 @@
 //!
 //! Crystallographic data structures for materials science.
 //! Provides unit cells, Bravais lattice types, Miller indices,
-//! crystal defects, and space group symmetry operations.
+//! crystal defects, and point symmetry operations.
 
-use std::f64::consts::{PI, FRAC_PI_2, FRAC_PI_3};
+use std::f64::consts::{FRAC_PI_2, FRAC_PI_3, PI};
 
 // ── unit_cell ───────────────────────────────────────────────────────────────
 
@@ -21,43 +21,117 @@ pub struct UnitCell {
 
 impl UnitCell {
     pub fn cubic(a: f64) -> Self {
-        Self { a, b: a, c: a, alpha: FRAC_PI_2, beta: FRAC_PI_2, gamma: FRAC_PI_2 }
+        Self {
+            a,
+            b: a,
+            c: a,
+            alpha: FRAC_PI_2,
+            beta: FRAC_PI_2,
+            gamma: FRAC_PI_2,
+        }
     }
 
     pub fn tetragonal(a: f64, c: f64) -> Self {
-        Self { a, b: a, c, alpha: FRAC_PI_2, beta: FRAC_PI_2, gamma: FRAC_PI_2 }
+        Self {
+            a,
+            b: a,
+            c,
+            alpha: FRAC_PI_2,
+            beta: FRAC_PI_2,
+            gamma: FRAC_PI_2,
+        }
     }
 
     pub fn orthorhombic(a: f64, b: f64, c: f64) -> Self {
-        Self { a, b, c, alpha: FRAC_PI_2, beta: FRAC_PI_2, gamma: FRAC_PI_2 }
+        Self {
+            a,
+            b,
+            c,
+            alpha: FRAC_PI_2,
+            beta: FRAC_PI_2,
+            gamma: FRAC_PI_2,
+        }
     }
 
     pub fn hexagonal(a: f64, c: f64) -> Self {
-        Self { a, b: a, c, alpha: FRAC_PI_2, beta: FRAC_PI_2, gamma: FRAC_PI_3 * 2.0 }
+        Self {
+            a,
+            b: a,
+            c,
+            alpha: FRAC_PI_2,
+            beta: FRAC_PI_2,
+            gamma: FRAC_PI_3 * 2.0,
+        }
     }
 
-    pub fn volume(&self) -> f64 {
+    /// True when the lengths are finite and positive, the angles lie between
+    /// 0 and π, and three edges with these angles enclose a volume.
+    pub fn is_valid(&self) -> bool {
+        [self.a, self.b, self.c]
+            .iter()
+            .all(|x| x.is_finite() && *x > 0.0)
+            && [self.alpha, self.beta, self.gamma]
+                .iter()
+                .all(|&x| x > 0.0 && x < PI)
+            && self.angle_factor() > 1e-12
+    }
+
+    /// (V / abc)², which is positive for a real cell.
+    fn angle_factor(&self) -> f64 {
         let ca = self.alpha.cos();
         let cb = self.beta.cos();
         let cg = self.gamma.cos();
-        self.a * self.b * self.c * (1.0 - ca*ca - cb*cb - cg*cg + 2.0*ca*cb*cg).sqrt()
+        1.0 - ca * ca - cb * cb - cg * cg + 2.0 * ca * cb * cg
+    }
+
+    /// Cell volume, or `None` for an impossible cell.
+    pub fn volume(&self) -> Option<f64> {
+        self.is_valid()
+            .then(|| self.a * self.b * self.c * self.angle_factor().sqrt())
+    }
+
+    /// The three cell edges in Cartesian coordinates: `a` along x, `b` in the
+    /// xy plane.
+    pub fn basis(&self) -> Option<[(f64, f64, f64); 3]> {
+        let volume = self.volume()?;
+        let (ca, cb) = (self.alpha.cos(), self.beta.cos());
+        let (sg, cg) = self.gamma.sin_cos();
+        Some([
+            (self.a, 0.0, 0.0),
+            (self.b * cg, self.b * sg, 0.0),
+            (
+                self.c * cb,
+                self.c * (ca - cb * cg) / sg,
+                volume / (self.a * self.b * sg),
+            ),
+        ])
     }
 
     pub fn is_cubic(&self) -> bool {
         let eq = |a: f64, b: f64| (a - b).abs() < 1e-10;
-        eq(self.a, self.b) && eq(self.b, self.c) &&
-        eq(self.alpha, FRAC_PI_2) && eq(self.beta, FRAC_PI_2) && eq(self.gamma, FRAC_PI_2)
+        eq(self.a, self.b)
+            && eq(self.b, self.c)
+            && eq(self.alpha, FRAC_PI_2)
+            && eq(self.beta, FRAC_PI_2)
+            && eq(self.gamma, FRAC_PI_2)
     }
 
-    pub fn surface_area(&self) -> f64 {
-        2.0 * (self.a * self.b + self.b * self.c + self.a * self.c)
+    /// Surface area of the parallelepiped, or `None` for an impossible cell.
+    pub fn surface_area(&self) -> Option<f64> {
+        self.is_valid().then(|| {
+            2.0 * (self.a * self.b * self.gamma.sin()
+                + self.b * self.c * self.alpha.sin()
+                + self.a * self.c * self.beta.sin())
+        })
     }
 
-    pub fn fractional_to_cartesian(&self, fx: f64, fy: f64, fz: f64) -> (f64, f64, f64) {
-        let x = self.a * fx;
-        let y = self.b * fy * self.gamma.cos();
-        let z = self.c * fz;
-        (x, y, z)
+    pub fn fractional_to_cartesian(&self, fx: f64, fy: f64, fz: f64) -> Option<(f64, f64, f64)> {
+        let [a, b, c] = self.basis()?;
+        Some((
+            a.0 * fx + b.0 * fy + c.0 * fz,
+            b.1 * fy + c.1 * fz,
+            c.2 * fz,
+        ))
     }
 
     pub fn lattice_parameters(&self) -> [f64; 6] {
@@ -70,29 +144,51 @@ impl UnitCell {
 /// The 14 Bravais lattice types.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BravaisType {
-    CubicP, CubicI, CubicF,
-    TetragonalP, TetragonalI,
-    OrthorhombicP, OrthorhombicC, OrthorhombicI, OrthorhombicF,
+    CubicP,
+    CubicI,
+    CubicF,
+    TetragonalP,
+    TetragonalI,
+    OrthorhombicP,
+    OrthorhombicC,
+    OrthorhombicI,
+    OrthorhombicF,
     HexagonalP,
     TrigonalR,
-    MonoclinicP, MonoclinicC,
+    MonoclinicP,
+    MonoclinicC,
     TriclinicP,
 }
 
 impl BravaisType {
     pub fn all() -> Vec<BravaisType> {
         use BravaisType::*;
-        vec![CubicP, CubicI, CubicF, TetragonalP, TetragonalI,
-             OrthorhombicP, OrthorhombicC, OrthorhombicI, OrthorhombicF,
-             HexagonalP, TrigonalR, MonoclinicP, MonoclinicC, TriclinicP]
+        vec![
+            CubicP,
+            CubicI,
+            CubicF,
+            TetragonalP,
+            TetragonalI,
+            OrthorhombicP,
+            OrthorhombicC,
+            OrthorhombicI,
+            OrthorhombicF,
+            HexagonalP,
+            TrigonalR,
+            MonoclinicP,
+            MonoclinicC,
+            TriclinicP,
+        ]
     }
 
     pub fn crystal_system(&self) -> &'static str {
         match self {
             BravaisType::CubicP | BravaisType::CubicI | BravaisType::CubicF => "cubic",
             BravaisType::TetragonalP | BravaisType::TetragonalI => "tetragonal",
-            BravaisType::OrthorhombicP | BravaisType::OrthorhombicC |
-            BravaisType::OrthorhombicI | BravaisType::OrthorhombicF => "orthorhombic",
+            BravaisType::OrthorhombicP
+            | BravaisType::OrthorhombicC
+            | BravaisType::OrthorhombicI
+            | BravaisType::OrthorhombicF => "orthorhombic",
             BravaisType::HexagonalP => "hexagonal",
             BravaisType::TrigonalR => "trigonal",
             BravaisType::MonoclinicP | BravaisType::MonoclinicC => "monoclinic",
@@ -102,15 +198,21 @@ impl BravaisType {
 
     pub fn centering(&self) -> &'static str {
         match self {
-            BravaisType::CubicP | BravaisType::TetragonalP | BravaisType::OrthorhombicP |
-            BravaisType::HexagonalP | BravaisType::TrigonalR |
-            BravaisType::MonoclinicP | BravaisType::TriclinicP => "P",
+            BravaisType::CubicP
+            | BravaisType::TetragonalP
+            | BravaisType::OrthorhombicP
+            | BravaisType::HexagonalP
+            | BravaisType::TrigonalR
+            | BravaisType::MonoclinicP
+            | BravaisType::TriclinicP => "P",
             BravaisType::CubicI | BravaisType::TetragonalI | BravaisType::OrthorhombicI => "I",
             BravaisType::CubicF | BravaisType::OrthorhombicF => "F",
             BravaisType::OrthorhombicC | BravaisType::MonoclinicC => "C",
         }
     }
 
+    /// Lattice points in the conventional cell (rhombohedral axes for
+    /// `TrigonalR`). Atoms per cell also depends on the basis.
     pub fn atoms_per_cell(&self) -> u32 {
         match self.centering() {
             "P" => 1,
@@ -145,58 +247,89 @@ impl Miller {
         Self { h, k, l }
     }
 
-    pub fn zero() -> Self { Self::new(0, 0, 0) }
+    pub fn zero() -> Self {
+        Self::new(0, 0, 0)
+    }
 
     pub fn is_valid(&self) -> bool {
         !(self.h == 0 && self.k == 0 && self.l == 0)
     }
 
-    pub fn spacing(&self, cell: &UnitCell) -> f64 {
-        if !self.is_valid() { return 0.0; }
-        let h = self.h as f64;
-        let k = self.k as f64;
-        let l = self.l as f64;
-        let inv_d2 = h*h / (cell.a*cell.a) + k*k / (cell.b*cell.b) + l*l / (cell.c*cell.c);
-        if inv_d2 <= 0.0 { return f64::INFINITY; }
-        1.0 / inv_d2.sqrt()
+    /// Reciprocal lattice vector h·a* + k·b* + l·c* in the Cartesian frame of
+    /// [`UnitCell::basis`]. It is normal to the plane. `None` for (000) or an
+    /// impossible cell.
+    fn reciprocal(&self, cell: &UnitCell) -> Option<(f64, f64, f64)> {
+        if !self.is_valid() {
+            return None;
+        }
+        let [a, b, c] = cell.basis()?;
+        let cross = |u: (f64, f64, f64), v: (f64, f64, f64)| {
+            (
+                u.1 * v.2 - u.2 * v.1,
+                u.2 * v.0 - u.0 * v.2,
+                u.0 * v.1 - u.1 * v.0,
+            )
+        };
+        let volume = cell.volume()?;
+        let (bc, ca, ab) = (cross(b, c), cross(c, a), cross(a, b));
+        let (h, k, l) = (self.h as f64, self.k as f64, self.l as f64);
+        Some((
+            (h * bc.0 + k * ca.0 + l * ab.0) / volume,
+            (h * bc.1 + k * ca.1 + l * ab.1) / volume,
+            (h * bc.2 + k * ca.2 + l * ab.2) / volume,
+        ))
     }
 
-    pub fn normal(&self) -> (f64, f64, f64) {
-        let len = (self.h.pow(2) + self.k.pow(2) + self.l.pow(2)) as f64;
-        if len == 0.0 { return (0.0, 0.0, 0.0); }
-        let len = len.sqrt();
-        (self.h as f64 / len, self.k as f64 / len, self.l as f64 / len)
+    /// Distance between neighbouring planes (d-spacing), for any cell.
+    pub fn spacing(&self, cell: &UnitCell) -> Option<f64> {
+        let g = self.reciprocal(cell)?;
+        Some(1.0 / (g.0 * g.0 + g.1 * g.1 + g.2 * g.2).sqrt())
     }
 
-    pub fn angle_with(&self, other: &Miller) -> f64 {
-        let dot = (self.h * other.h + self.k * other.k + self.l * other.l) as f64;
-        let mag1 = (self.h.pow(2) + self.k.pow(2) + self.l.pow(2)) as f64;
-        let mag2 = (other.h.pow(2) + other.k.pow(2) + other.l.pow(2)) as f64;
-        if mag1 == 0.0 || mag2 == 0.0 { return 0.0; }
-        let cos_a = dot / (mag1.sqrt() * mag2.sqrt());
-        cos_a.clamp(-1.0, 1.0).acos()
+    /// Unit normal of the plane in Cartesian coordinates.
+    pub fn normal(&self, cell: &UnitCell) -> Option<(f64, f64, f64)> {
+        let g = self.reciprocal(cell)?;
+        let len = (g.0 * g.0 + g.1 * g.1 + g.2 * g.2).sqrt();
+        Some((g.0 / len, g.1 / len, g.2 / len))
+    }
+
+    /// Angle in radians between the normals of two planes.
+    pub fn angle_with(&self, other: &Miller, cell: &UnitCell) -> Option<f64> {
+        let (u, v) = (self.normal(cell)?, other.normal(cell)?);
+        Some((u.0 * v.0 + u.1 * v.1 + u.2 * v.2).clamp(-1.0, 1.0).acos())
     }
 
     pub fn is_parallel_to(&self, other: &Miller) -> bool {
-        if !self.is_valid() || !other.is_valid() { return false; }
-        self.h * other.k == self.k * other.h &&
-        self.h * other.l == self.l * other.h
+        if !self.is_valid() || !other.is_valid() {
+            return false;
+        }
+        let [h, k, l] = [self.h, self.k, self.l].map(i64::from);
+        let [x, y, z] = [other.h, other.k, other.l].map(i64::from);
+        h * y == k * x && h * z == l * x && k * z == l * y
     }
 
-    pub fn sum(&self) -> i32 {
-        self.h + self.k + self.l
+    pub fn sum(&self) -> i64 {
+        [self.h, self.k, self.l].map(i64::from).iter().sum()
     }
 
-    pub fn magnitude_squared(&self) -> i32 {
-        self.h * self.h + self.k * self.k + self.l * self.l
+    pub fn magnitude_squared(&self) -> u64 {
+        [self.h, self.k, self.l]
+            .map(|x| u64::from(x.unsigned_abs()).pow(2))
+            .iter()
+            .sum()
     }
 
-    pub fn zone_axis(&self, other: &Miller) -> Miller {
-        Miller::new(
-            self.k * other.l - self.l * other.k,
-            self.l * other.h - self.h * other.l,
-            self.h * other.k - self.k * other.h,
-        )
+    /// The zone axis [uvw] shared by two planes, or `None` if a component does
+    /// not fit in `i32`.
+    pub fn zone_axis(&self, other: &Miller) -> Option<Miller> {
+        let [h, k, l] = [self.h, self.k, self.l].map(i64::from);
+        let [x, y, z] = [other.h, other.k, other.l].map(i64::from);
+        let part = |p: i64, q: i64| i32::try_from(p.checked_sub(q)?).ok();
+        Some(Miller::new(
+            part(k * z, l * y)?,
+            part(l * x, h * z)?,
+            part(h * y, k * x)?,
+        ))
     }
 }
 
@@ -227,39 +360,62 @@ pub struct Defect {
 
 impl Defect {
     pub fn new(defect_type: DefectType, position: (f64, f64, f64), energy: f64) -> Self {
-        Self { defect_type, position, energy }
+        Self {
+            defect_type,
+            position,
+            energy,
+        }
     }
 
     pub fn is_point_defect(&self) -> bool {
-        matches!(self.defect_type, DefectType::Vacancy | DefectType::Interstitial |
-            DefectType::Substitutional | DefectType::Frenkel | DefectType::Schottky)
+        matches!(
+            self.defect_type,
+            DefectType::Vacancy
+                | DefectType::Interstitial
+                | DefectType::Substitutional
+                | DefectType::Frenkel
+                | DefectType::Schottky
+        )
     }
 
     pub fn is_line_defect(&self) -> bool {
-        matches!(self.defect_type, DefectType::EdgeDislocation |
-            DefectType::ScrewDislocation | DefectType::MixedDislocation)
+        matches!(
+            self.defect_type,
+            DefectType::EdgeDislocation
+                | DefectType::ScrewDislocation
+                | DefectType::MixedDislocation
+        )
     }
 
     pub fn is_plane_defect(&self) -> bool {
-        matches!(self.defect_type, DefectType::GrainBoundary |
-            DefectType::StackingFault | DefectType::TwinBoundary)
+        matches!(
+            self.defect_type,
+            DefectType::GrainBoundary | DefectType::StackingFault | DefectType::TwinBoundary
+        )
     }
 
     pub fn category(&self) -> &'static str {
-        if self.is_point_defect() { "point" }
-        else if self.is_line_defect() { "line" }
-        else { "plane" }
+        if self.is_point_defect() {
+            "point"
+        } else if self.is_line_defect() {
+            "line"
+        } else {
+            "plane"
+        }
     }
 
     pub fn distance_to(&self, other: &Defect) -> f64 {
         let dx = self.position.0 - other.position.0;
         let dy = self.position.1 - other.position.1;
         let dz = self.position.2 - other.position.2;
-        (dx*dx + dy*dy + dz*dz).sqrt()
+        (dx * dx + dy * dy + dz * dz).sqrt()
     }
 
     pub fn with_energy(&self, energy: f64) -> Defect {
-        Defect { energy, ..self.clone() }
+        Defect {
+            energy,
+            ..self.clone()
+        }
     }
 
     pub fn at_origin(defect_type: DefectType, energy: f64) -> Self {
@@ -269,7 +425,8 @@ impl Defect {
 
 // ── symmetry ────────────────────────────────────────────────────────────────
 
-/// Space group symmetry operations.
+/// Point symmetry operations about the z axis (mirror: the xy plane), in
+/// Cartesian coordinates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SymmetryOp {
     Identity,
@@ -334,14 +491,25 @@ impl SymmetryOp {
     }
 
     pub fn is_rotation(&self) -> bool {
-        matches!(self, SymmetryOp::Rotation2 | SymmetryOp::Rotation3 |
-            SymmetryOp::Rotation4 | SymmetryOp::Rotation6)
+        matches!(
+            self,
+            SymmetryOp::Rotation2
+                | SymmetryOp::Rotation3
+                | SymmetryOp::Rotation4
+                | SymmetryOp::Rotation6
+        )
     }
 
     pub fn is_improper(&self) -> bool {
-        matches!(self, SymmetryOp::Inversion | SymmetryOp::Mirror |
-            SymmetryOp::Rotoinversion2 | SymmetryOp::Rotoinversion3 |
-            SymmetryOp::Rotoinversion4 | SymmetryOp::Rotoinversion6)
+        matches!(
+            self,
+            SymmetryOp::Inversion
+                | SymmetryOp::Mirror
+                | SymmetryOp::Rotoinversion2
+                | SymmetryOp::Rotoinversion3
+                | SymmetryOp::Rotoinversion4
+                | SymmetryOp::Rotoinversion6
+        )
     }
 
     pub fn compose(&self, other: &SymmetryOp) -> impl Fn(f64, f64, f64) -> (f64, f64, f64) {
@@ -355,11 +523,17 @@ impl SymmetryOp {
 
     pub fn determinant(&self) -> f64 {
         match self {
-            SymmetryOp::Identity | SymmetryOp::Rotation2 | SymmetryOp::Rotation3 |
-            SymmetryOp::Rotation4 | SymmetryOp::Rotation6 => 1.0,
-            SymmetryOp::Inversion | SymmetryOp::Mirror |
-            SymmetryOp::Rotoinversion2 | SymmetryOp::Rotoinversion3 |
-            SymmetryOp::Rotoinversion4 | SymmetryOp::Rotoinversion6 => -1.0,
+            SymmetryOp::Identity
+            | SymmetryOp::Rotation2
+            | SymmetryOp::Rotation3
+            | SymmetryOp::Rotation4
+            | SymmetryOp::Rotation6 => 1.0,
+            SymmetryOp::Inversion
+            | SymmetryOp::Mirror
+            | SymmetryOp::Rotoinversion2
+            | SymmetryOp::Rotoinversion3
+            | SymmetryOp::Rotoinversion4
+            | SymmetryOp::Rotoinversion6 => -1.0,
         }
     }
 }
@@ -380,7 +554,7 @@ mod unit_cell_tests {
     #[test]
     fn test_cubic_volume() {
         let c = UnitCell::cubic(2.0);
-        assert!((c.volume() - 8.0).abs() < 1e-10);
+        assert!((c.volume().unwrap() - 8.0).abs() < 1e-10);
     }
 
     #[test]
@@ -394,7 +568,7 @@ mod unit_cell_tests {
     #[test]
     fn test_orthorhombic() {
         let o = UnitCell::orthorhombic(2.0, 3.0, 4.0);
-        assert!((o.volume() - 24.0).abs() < 1e-10);
+        assert!((o.volume().unwrap() - 24.0).abs() < 1e-10);
     }
 
     #[test]
@@ -406,13 +580,13 @@ mod unit_cell_tests {
     #[test]
     fn test_surface_area() {
         let c = UnitCell::cubic(2.0);
-        assert!((c.surface_area() - 24.0).abs() < 1e-10);
+        assert!((c.surface_area().unwrap() - 24.0).abs() < 1e-10);
     }
 
     #[test]
     fn test_fractional_to_cartesian() {
         let c = UnitCell::cubic(2.0);
-        let (x, y, z) = c.fractional_to_cartesian(0.5, 0.5, 0.5);
+        let (x, _y, _z) = c.fractional_to_cartesian(0.5, 0.5, 0.5).unwrap();
         assert!((x - 1.0).abs() < 1e-10);
     }
 
@@ -519,7 +693,7 @@ mod miller_tests {
     fn test_spacing_cubic() {
         let cell = UnitCell::cubic(4.0);
         let m = Miller::new(1, 0, 0);
-        assert!((m.spacing(&cell) - 4.0).abs() < 1e-10);
+        assert!((m.spacing(&cell).unwrap() - 4.0).abs() < 1e-10);
     }
 
     #[test]
@@ -527,19 +701,19 @@ mod miller_tests {
         let cell = UnitCell::cubic(2.0);
         let m = Miller::new(1, 1, 0);
         let expected = 2.0 / 2.0_f64.sqrt();
-        assert!((m.spacing(&cell) - expected).abs() < 1e-10);
+        assert!((m.spacing(&cell).unwrap() - expected).abs() < 1e-10);
     }
 
     #[test]
     fn test_spacing_invalid() {
         let cell = UnitCell::cubic(2.0);
-        assert_eq!(Miller::zero().spacing(&cell), 0.0);
+        assert_eq!(Miller::zero().spacing(&cell), None);
     }
 
     #[test]
     fn test_normal() {
         let m = Miller::new(0, 0, 1);
-        let (x, y, z) = m.normal();
+        let (_x, _y, z) = m.normal(&UnitCell::cubic(1.0)).unwrap();
         assert!((z - 1.0).abs() < 1e-10);
     }
 
@@ -547,14 +721,14 @@ mod miller_tests {
     fn test_angle_perpendicular() {
         let a = Miller::new(1, 0, 0);
         let b = Miller::new(0, 1, 0);
-        assert!((a.angle_with(&b) - FRAC_PI_2).abs() < 1e-10);
+        assert!((a.angle_with(&b, &UnitCell::cubic(1.0)).unwrap() - FRAC_PI_2).abs() < 1e-10);
     }
 
     #[test]
     fn test_angle_parallel() {
         let a = Miller::new(1, 0, 0);
         let b = Miller::new(2, 0, 0);
-        assert!((a.angle_with(&b)).abs() < 1e-10);
+        assert!((a.angle_with(&b, &UnitCell::cubic(1.0)).unwrap()).abs() < 1e-10);
     }
 
     #[test]
@@ -587,7 +761,7 @@ mod miller_tests {
     fn test_zone_axis() {
         let a = Miller::new(1, 0, 0);
         let b = Miller::new(0, 1, 0);
-        let z = a.zone_axis(&b);
+        let z = a.zone_axis(&b).unwrap();
         assert_eq!(z.l, 1);
     }
 }
@@ -635,9 +809,18 @@ mod defect_tests {
 
     #[test]
     fn test_category() {
-        assert_eq!(Defect::at_origin(DefectType::Vacancy, 1.0).category(), "point");
-        assert_eq!(Defect::at_origin(DefectType::EdgeDislocation, 1.0).category(), "line");
-        assert_eq!(Defect::at_origin(DefectType::TwinBoundary, 1.0).category(), "plane");
+        assert_eq!(
+            Defect::at_origin(DefectType::Vacancy, 1.0).category(),
+            "point"
+        );
+        assert_eq!(
+            Defect::at_origin(DefectType::EdgeDislocation, 1.0).category(),
+            "line"
+        );
+        assert_eq!(
+            Defect::at_origin(DefectType::TwinBoundary, 1.0).category(),
+            "plane"
+        );
     }
 
     #[test]
@@ -687,27 +870,27 @@ mod symmetry_tests {
 
     #[test]
     fn test_inversion() {
-        let (x, y, z) = SymmetryOp::Inversion.apply_to(1.0, 2.0, 3.0);
+        let (x, _y, _z) = SymmetryOp::Inversion.apply_to(1.0, 2.0, 3.0);
         assert!((x + 1.0).abs() < 1e-10);
     }
 
     #[test]
     fn test_rotation2() {
-        let (x, y, z) = SymmetryOp::Rotation2.apply_to(1.0, 2.0, 3.0);
+        let (x, _y, z) = SymmetryOp::Rotation2.apply_to(1.0, 2.0, 3.0);
         assert!((x + 1.0).abs() < 1e-10);
         assert!((z - 3.0).abs() < 1e-10);
     }
 
     #[test]
     fn test_rotation4() {
-        let (x, y, z) = SymmetryOp::Rotation4.apply_to(1.0, 0.0, 0.0);
+        let (x, y, _z) = SymmetryOp::Rotation4.apply_to(1.0, 0.0, 0.0);
         assert!((x).abs() < 1e-10);
         assert!((y - 1.0).abs() < 1e-10);
     }
 
     #[test]
     fn test_mirror() {
-        let (x, y, z) = SymmetryOp::Mirror.apply_to(1.0, 2.0, 3.0);
+        let (_x, _y, z) = SymmetryOp::Mirror.apply_to(1.0, 2.0, 3.0);
         assert!((z + 3.0).abs() < 1e-10);
     }
 
@@ -751,7 +934,7 @@ mod symmetry_tests {
     #[test]
     fn test_compose() {
         let composed = SymmetryOp::Rotation2.compose(&SymmetryOp::Inversion);
-        let (x, y, z) = composed(1.0, 0.0, 0.0);
+        let (x, y, _z) = composed(1.0, 0.0, 0.0);
         assert!((x - 1.0).abs() < 1e-10);
         assert!((y).abs() < 1e-10);
     }
