@@ -4,7 +4,7 @@
 //! Provides unit cells, Bravais lattice types, Miller indices,
 //! crystal defects, and space group symmetry operations.
 
-use std::f64::consts::{PI, FRAC_PI_2, FRAC_PI_3};
+use std::f64::consts::{FRAC_PI_2, FRAC_PI_3, PI};
 
 // ── unit_cell ───────────────────────────────────────────────────────────────
 
@@ -21,32 +21,63 @@ pub struct UnitCell {
 
 impl UnitCell {
     pub fn cubic(a: f64) -> Self {
-        Self { a, b: a, c: a, alpha: FRAC_PI_2, beta: FRAC_PI_2, gamma: FRAC_PI_2 }
+        Self {
+            a,
+            b: a,
+            c: a,
+            alpha: FRAC_PI_2,
+            beta: FRAC_PI_2,
+            gamma: FRAC_PI_2,
+        }
     }
 
     pub fn tetragonal(a: f64, c: f64) -> Self {
-        Self { a, b: a, c, alpha: FRAC_PI_2, beta: FRAC_PI_2, gamma: FRAC_PI_2 }
+        Self {
+            a,
+            b: a,
+            c,
+            alpha: FRAC_PI_2,
+            beta: FRAC_PI_2,
+            gamma: FRAC_PI_2,
+        }
     }
 
     pub fn orthorhombic(a: f64, b: f64, c: f64) -> Self {
-        Self { a, b, c, alpha: FRAC_PI_2, beta: FRAC_PI_2, gamma: FRAC_PI_2 }
+        Self {
+            a,
+            b,
+            c,
+            alpha: FRAC_PI_2,
+            beta: FRAC_PI_2,
+            gamma: FRAC_PI_2,
+        }
     }
 
     pub fn hexagonal(a: f64, c: f64) -> Self {
-        Self { a, b: a, c, alpha: FRAC_PI_2, beta: FRAC_PI_2, gamma: FRAC_PI_3 * 2.0 }
+        Self {
+            a,
+            b: a,
+            c,
+            alpha: FRAC_PI_2,
+            beta: FRAC_PI_2,
+            gamma: FRAC_PI_3 * 2.0,
+        }
     }
 
     pub fn volume(&self) -> f64 {
         let ca = self.alpha.cos();
         let cb = self.beta.cos();
         let cg = self.gamma.cos();
-        self.a * self.b * self.c * (1.0 - ca*ca - cb*cb - cg*cg + 2.0*ca*cb*cg).sqrt()
+        self.a * self.b * self.c * (1.0 - ca * ca - cb * cb - cg * cg + 2.0 * ca * cb * cg).sqrt()
     }
 
     pub fn is_cubic(&self) -> bool {
         let eq = |a: f64, b: f64| (a - b).abs() < 1e-10;
-        eq(self.a, self.b) && eq(self.b, self.c) &&
-        eq(self.alpha, FRAC_PI_2) && eq(self.beta, FRAC_PI_2) && eq(self.gamma, FRAC_PI_2)
+        eq(self.a, self.b)
+            && eq(self.b, self.c)
+            && eq(self.alpha, FRAC_PI_2)
+            && eq(self.beta, FRAC_PI_2)
+            && eq(self.gamma, FRAC_PI_2)
     }
 
     pub fn surface_area(&self) -> f64 {
@@ -70,29 +101,51 @@ impl UnitCell {
 /// The 14 Bravais lattice types.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BravaisType {
-    CubicP, CubicI, CubicF,
-    TetragonalP, TetragonalI,
-    OrthorhombicP, OrthorhombicC, OrthorhombicI, OrthorhombicF,
+    CubicP,
+    CubicI,
+    CubicF,
+    TetragonalP,
+    TetragonalI,
+    OrthorhombicP,
+    OrthorhombicC,
+    OrthorhombicI,
+    OrthorhombicF,
     HexagonalP,
     TrigonalR,
-    MonoclinicP, MonoclinicC,
+    MonoclinicP,
+    MonoclinicC,
     TriclinicP,
 }
 
 impl BravaisType {
     pub fn all() -> Vec<BravaisType> {
         use BravaisType::*;
-        vec![CubicP, CubicI, CubicF, TetragonalP, TetragonalI,
-             OrthorhombicP, OrthorhombicC, OrthorhombicI, OrthorhombicF,
-             HexagonalP, TrigonalR, MonoclinicP, MonoclinicC, TriclinicP]
+        vec![
+            CubicP,
+            CubicI,
+            CubicF,
+            TetragonalP,
+            TetragonalI,
+            OrthorhombicP,
+            OrthorhombicC,
+            OrthorhombicI,
+            OrthorhombicF,
+            HexagonalP,
+            TrigonalR,
+            MonoclinicP,
+            MonoclinicC,
+            TriclinicP,
+        ]
     }
 
     pub fn crystal_system(&self) -> &'static str {
         match self {
             BravaisType::CubicP | BravaisType::CubicI | BravaisType::CubicF => "cubic",
             BravaisType::TetragonalP | BravaisType::TetragonalI => "tetragonal",
-            BravaisType::OrthorhombicP | BravaisType::OrthorhombicC |
-            BravaisType::OrthorhombicI | BravaisType::OrthorhombicF => "orthorhombic",
+            BravaisType::OrthorhombicP
+            | BravaisType::OrthorhombicC
+            | BravaisType::OrthorhombicI
+            | BravaisType::OrthorhombicF => "orthorhombic",
             BravaisType::HexagonalP => "hexagonal",
             BravaisType::TrigonalR => "trigonal",
             BravaisType::MonoclinicP | BravaisType::MonoclinicC => "monoclinic",
@@ -102,9 +155,13 @@ impl BravaisType {
 
     pub fn centering(&self) -> &'static str {
         match self {
-            BravaisType::CubicP | BravaisType::TetragonalP | BravaisType::OrthorhombicP |
-            BravaisType::HexagonalP | BravaisType::TrigonalR |
-            BravaisType::MonoclinicP | BravaisType::TriclinicP => "P",
+            BravaisType::CubicP
+            | BravaisType::TetragonalP
+            | BravaisType::OrthorhombicP
+            | BravaisType::HexagonalP
+            | BravaisType::TrigonalR
+            | BravaisType::MonoclinicP
+            | BravaisType::TriclinicP => "P",
             BravaisType::CubicI | BravaisType::TetragonalI | BravaisType::OrthorhombicI => "I",
             BravaisType::CubicF | BravaisType::OrthorhombicF => "F",
             BravaisType::OrthorhombicC | BravaisType::MonoclinicC => "C",
@@ -145,42 +202,58 @@ impl Miller {
         Self { h, k, l }
     }
 
-    pub fn zero() -> Self { Self::new(0, 0, 0) }
+    pub fn zero() -> Self {
+        Self::new(0, 0, 0)
+    }
 
     pub fn is_valid(&self) -> bool {
         !(self.h == 0 && self.k == 0 && self.l == 0)
     }
 
     pub fn spacing(&self, cell: &UnitCell) -> f64 {
-        if !self.is_valid() { return 0.0; }
+        if !self.is_valid() {
+            return 0.0;
+        }
         let h = self.h as f64;
         let k = self.k as f64;
         let l = self.l as f64;
-        let inv_d2 = h*h / (cell.a*cell.a) + k*k / (cell.b*cell.b) + l*l / (cell.c*cell.c);
-        if inv_d2 <= 0.0 { return f64::INFINITY; }
+        let inv_d2 =
+            h * h / (cell.a * cell.a) + k * k / (cell.b * cell.b) + l * l / (cell.c * cell.c);
+        if inv_d2 <= 0.0 {
+            return f64::INFINITY;
+        }
         1.0 / inv_d2.sqrt()
     }
 
     pub fn normal(&self) -> (f64, f64, f64) {
         let len = (self.h.pow(2) + self.k.pow(2) + self.l.pow(2)) as f64;
-        if len == 0.0 { return (0.0, 0.0, 0.0); }
+        if len == 0.0 {
+            return (0.0, 0.0, 0.0);
+        }
         let len = len.sqrt();
-        (self.h as f64 / len, self.k as f64 / len, self.l as f64 / len)
+        (
+            self.h as f64 / len,
+            self.k as f64 / len,
+            self.l as f64 / len,
+        )
     }
 
     pub fn angle_with(&self, other: &Miller) -> f64 {
         let dot = (self.h * other.h + self.k * other.k + self.l * other.l) as f64;
         let mag1 = (self.h.pow(2) + self.k.pow(2) + self.l.pow(2)) as f64;
         let mag2 = (other.h.pow(2) + other.k.pow(2) + other.l.pow(2)) as f64;
-        if mag1 == 0.0 || mag2 == 0.0 { return 0.0; }
+        if mag1 == 0.0 || mag2 == 0.0 {
+            return 0.0;
+        }
         let cos_a = dot / (mag1.sqrt() * mag2.sqrt());
         cos_a.clamp(-1.0, 1.0).acos()
     }
 
     pub fn is_parallel_to(&self, other: &Miller) -> bool {
-        if !self.is_valid() || !other.is_valid() { return false; }
-        self.h * other.k == self.k * other.h &&
-        self.h * other.l == self.l * other.h
+        if !self.is_valid() || !other.is_valid() {
+            return false;
+        }
+        self.h * other.k == self.k * other.h && self.h * other.l == self.l * other.h
     }
 
     pub fn sum(&self) -> i32 {
@@ -227,39 +300,62 @@ pub struct Defect {
 
 impl Defect {
     pub fn new(defect_type: DefectType, position: (f64, f64, f64), energy: f64) -> Self {
-        Self { defect_type, position, energy }
+        Self {
+            defect_type,
+            position,
+            energy,
+        }
     }
 
     pub fn is_point_defect(&self) -> bool {
-        matches!(self.defect_type, DefectType::Vacancy | DefectType::Interstitial |
-            DefectType::Substitutional | DefectType::Frenkel | DefectType::Schottky)
+        matches!(
+            self.defect_type,
+            DefectType::Vacancy
+                | DefectType::Interstitial
+                | DefectType::Substitutional
+                | DefectType::Frenkel
+                | DefectType::Schottky
+        )
     }
 
     pub fn is_line_defect(&self) -> bool {
-        matches!(self.defect_type, DefectType::EdgeDislocation |
-            DefectType::ScrewDislocation | DefectType::MixedDislocation)
+        matches!(
+            self.defect_type,
+            DefectType::EdgeDislocation
+                | DefectType::ScrewDislocation
+                | DefectType::MixedDislocation
+        )
     }
 
     pub fn is_plane_defect(&self) -> bool {
-        matches!(self.defect_type, DefectType::GrainBoundary |
-            DefectType::StackingFault | DefectType::TwinBoundary)
+        matches!(
+            self.defect_type,
+            DefectType::GrainBoundary | DefectType::StackingFault | DefectType::TwinBoundary
+        )
     }
 
     pub fn category(&self) -> &'static str {
-        if self.is_point_defect() { "point" }
-        else if self.is_line_defect() { "line" }
-        else { "plane" }
+        if self.is_point_defect() {
+            "point"
+        } else if self.is_line_defect() {
+            "line"
+        } else {
+            "plane"
+        }
     }
 
     pub fn distance_to(&self, other: &Defect) -> f64 {
         let dx = self.position.0 - other.position.0;
         let dy = self.position.1 - other.position.1;
         let dz = self.position.2 - other.position.2;
-        (dx*dx + dy*dy + dz*dz).sqrt()
+        (dx * dx + dy * dy + dz * dz).sqrt()
     }
 
     pub fn with_energy(&self, energy: f64) -> Defect {
-        Defect { energy, ..self.clone() }
+        Defect {
+            energy,
+            ..self.clone()
+        }
     }
 
     pub fn at_origin(defect_type: DefectType, energy: f64) -> Self {
@@ -334,14 +430,25 @@ impl SymmetryOp {
     }
 
     pub fn is_rotation(&self) -> bool {
-        matches!(self, SymmetryOp::Rotation2 | SymmetryOp::Rotation3 |
-            SymmetryOp::Rotation4 | SymmetryOp::Rotation6)
+        matches!(
+            self,
+            SymmetryOp::Rotation2
+                | SymmetryOp::Rotation3
+                | SymmetryOp::Rotation4
+                | SymmetryOp::Rotation6
+        )
     }
 
     pub fn is_improper(&self) -> bool {
-        matches!(self, SymmetryOp::Inversion | SymmetryOp::Mirror |
-            SymmetryOp::Rotoinversion2 | SymmetryOp::Rotoinversion3 |
-            SymmetryOp::Rotoinversion4 | SymmetryOp::Rotoinversion6)
+        matches!(
+            self,
+            SymmetryOp::Inversion
+                | SymmetryOp::Mirror
+                | SymmetryOp::Rotoinversion2
+                | SymmetryOp::Rotoinversion3
+                | SymmetryOp::Rotoinversion4
+                | SymmetryOp::Rotoinversion6
+        )
     }
 
     pub fn compose(&self, other: &SymmetryOp) -> impl Fn(f64, f64, f64) -> (f64, f64, f64) {
@@ -355,11 +462,17 @@ impl SymmetryOp {
 
     pub fn determinant(&self) -> f64 {
         match self {
-            SymmetryOp::Identity | SymmetryOp::Rotation2 | SymmetryOp::Rotation3 |
-            SymmetryOp::Rotation4 | SymmetryOp::Rotation6 => 1.0,
-            SymmetryOp::Inversion | SymmetryOp::Mirror |
-            SymmetryOp::Rotoinversion2 | SymmetryOp::Rotoinversion3 |
-            SymmetryOp::Rotoinversion4 | SymmetryOp::Rotoinversion6 => -1.0,
+            SymmetryOp::Identity
+            | SymmetryOp::Rotation2
+            | SymmetryOp::Rotation3
+            | SymmetryOp::Rotation4
+            | SymmetryOp::Rotation6 => 1.0,
+            SymmetryOp::Inversion
+            | SymmetryOp::Mirror
+            | SymmetryOp::Rotoinversion2
+            | SymmetryOp::Rotoinversion3
+            | SymmetryOp::Rotoinversion4
+            | SymmetryOp::Rotoinversion6 => -1.0,
         }
     }
 }
@@ -635,9 +748,18 @@ mod defect_tests {
 
     #[test]
     fn test_category() {
-        assert_eq!(Defect::at_origin(DefectType::Vacancy, 1.0).category(), "point");
-        assert_eq!(Defect::at_origin(DefectType::EdgeDislocation, 1.0).category(), "line");
-        assert_eq!(Defect::at_origin(DefectType::TwinBoundary, 1.0).category(), "plane");
+        assert_eq!(
+            Defect::at_origin(DefectType::Vacancy, 1.0).category(),
+            "point"
+        );
+        assert_eq!(
+            Defect::at_origin(DefectType::EdgeDislocation, 1.0).category(),
+            "line"
+        );
+        assert_eq!(
+            Defect::at_origin(DefectType::TwinBoundary, 1.0).category(),
+            "plane"
+        );
     }
 
     #[test]
