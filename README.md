@@ -43,6 +43,22 @@ Part of the [SuperInstance](https://github.com/SuperInstance) fleet ecosystem �
 - [🧮 constraint-tminus-bridge](https://github.com/SuperInstance/constraint-tminus-bridge) — Constraint networks for agent alignment
 - [🎻 symphony-orchestrator](https://github.com/SuperInstance/symphony-orchestrator) — Full stack orchestrator
 
+## Installation
+
+```toml
+[dependencies]
+crystal-lattice = "0.2"
+```
+
+## Limitations
+
+This is a 0.x research-grade crate: the API may change between minor versions, and it has not been independently audited. Where results are numerical, they are computed in floating point with tolerances, so validate against your own references before relying on them in production.
+
+## Links
+
+- API docs: https://docs.rs/crystal-lattice
+- crates.io: https://crates.io/crates/crystal-lattice
+
 ## License
 
 MIT
