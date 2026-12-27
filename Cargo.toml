@@ -2,6 +2,11 @@
 name = "crystal-lattice"
 version = "0.2.0"
 description = "Crystallographic data structures with unit cells, Bravais lattices, Miller indices, defects, and symmetry operations"
+homepage = "https://github.com/SuperInstance/crystal-lattice"
+documentation = "https://docs.rs/crystal-lattice"
+readme = "README.md"
+keywords = ["crystallography", "lattice", "miller-indices", "unit-cell", "symmetry"]
+categories = ["science", "mathematics"]
 repository = "https://github.com/SuperInstance/crystal-lattice"
 license = "MIT"
 exclude = ["AGENT.md", "CLAUDE.md", "memory/", "target/"]
